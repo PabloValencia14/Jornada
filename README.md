@@ -93,3 +93,16 @@ adb -s SERIAL shell am instrument -w dev.jornada.debug.test/dev.jornada.SmokeTes
 ```
 
 Consulta [la validación de la versión](docs/VALIDATION.md). [Licencia MIT](LICENSE).
+
+### Publicar una versión firmada
+
+Las etiquetas nuevas `vMAJOR.MINOR.PATCH` y `vMAJOR.MINOR.PATCH-sufijo` activan el flujo de publicación. Antes de etiquetar, integra el cambio en `main`, actualiza `versionName` para que coincida con la etiqueta sin la `v` y aumenta `versionCode` respecto a todas las versiones instaladas que deban actualizarse. Confirma los cambios y sube `main`; después crea y sube una etiqueta nueva sobre ese commit:
+
+```sh
+git tag v1.2.0
+git push origin v1.2.0
+```
+
+El flujo solo acepta commits que pertenezcan a la historia de `main`. Usa los secretos del repositorio `JORNADA_KEYSTORE_BASE64` (keystore completo codificado en base64), `JORNADA_KEYSTORE_PASSWORD`, `JORNADA_KEY_ALIAS` y `JORNADA_KEY_PASSWORD`. La clave debe corresponder al certificado SHA-256 `b084993ca7a98fe28009a43d160e6605c18a60e42205b7f999b51f53334fd1c2`, comprobado contra el APK estable 1.0.0. El flujo rechaza secretos ausentes, APK sin firma o con otro certificado, identificador o versión incorrectos. Las etiquetas con sufijo crean una versión preliminar; las demás, una estable. Las etiquetas y releases existentes no se reemplazan.
+
+Consulta la ejecución **Publish signed Android release** en la pestaña Actions. Si termina correctamente, descarga `Jornada-VERSION.apk` y su archivo `.sha256` desde Releases; durante la retención de Actions también están en el artefacto `jornada-signed-release`. Si falla, revisa el registro sin divulgar secretos y corrige la causa antes de crear otra etiqueta. Los PR ejecutan el flujo Android normal y no reciben los secretos de publicación.

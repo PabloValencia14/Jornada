@@ -16,8 +16,23 @@ android {
         versionName = "1.0.0"
         testInstrumentationRunner = "dev.jornada.SmokeTest"
     }
+    val ciStore = System.getenv("JORNADA_KEYSTORE_PATH")
+    val ciStorePassword = System.getenv("JORNADA_KEYSTORE_PASSWORD")
+    val ciAlias = System.getenv("JORNADA_KEY_ALIAS")
+    val ciKeyPassword = System.getenv("JORNADA_KEY_PASSWORD")
+    val ciSigning = listOf(ciStore, ciStorePassword, ciAlias, ciKeyPassword)
+    require(ciSigning.all { it.isNullOrEmpty() } || ciSigning.none { it.isNullOrEmpty() }) {
+        "Incomplete Jornada signing configuration"
+    }
     val signingFile = rootProject.file("signing.properties")
-    if (signingFile.exists()) {
+    if (ciSigning.none { it.isNullOrEmpty() }) {
+        signingConfigs.create("localRelease") {
+            storeFile = file(ciStore!!)
+            storePassword = ciStorePassword
+            keyAlias = ciAlias
+            keyPassword = ciKeyPassword
+        }
+    } else if (signingFile.exists()) {
         val props = Properties().apply { signingFile.inputStream().use { load(it) } }
         signingConfigs.create("localRelease") {
             storeFile = file(props.getProperty("storeFile"))
