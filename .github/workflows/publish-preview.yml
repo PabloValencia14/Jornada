@@ -1,0 +1,32 @@
+name: Publish Jornada 1.1.0 preview
+on:
+  push:
+    branches:
+      - release/1.1.0-preview
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified Android build
+        uses: actions/download-artifact@v4
+        with:
+          name: Jornada-debug
+          run-id: 48836733276
+          github-token: ${{ github.token }}
+          path: dist
+      - name: Publish preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test -f dist/app-debug.apk
+          mv dist/app-debug.apk dist/Jornada-1.1.0-preview-debug.apk
+          (cd dist && sha256sum Jornada-1.1.0-preview-debug.apk > Jornada-1.1.0-preview-debug.sha256)
+          gh release create v1.1.0-preview dist/Jornada-1.1.0-preview-debug.apk dist/Jornada-1.1.0-preview-debug.sha256 \
+            --target af0a2eea4dfdb09047638c5de22d05a0359076f4 \
+            --prerelease --latest=false --title 'Jornada 1.1.0 (vista previa)' \
+            --notes 'Versión de desarrollo: fichaje de descansos, cronómetros, partes confirmados y exportación ampliada. APK debug (dev.jornada.debug), instalada por separado; no actualiza la versión 1.0.0 ni comparte sus datos. Compilación, pruebas unitarias y lint superados. Pruebas en dispositivo y firma de producción pendientes.'
