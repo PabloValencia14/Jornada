@@ -4,7 +4,7 @@ Aplicación Android para registrar entradas y salidas del trabajo en el propio d
 
 ## Instalar
 
-Descarga `Jornada-1.0.0.apk` desde [la última versión](https://github.com/PabloValencia14/Jornada/releases/latest) y ábrelo en Android. Si Android lo solicita, autoriza la instalación desde la aplicación con la que hayas descargado el archivo. Requiere Android 8.0 o posterior (API 26).
+Descarga el APK firmado de [la última versión](https://github.com/PabloValencia14/Jornada/releases/latest) y ábrelo en Android. El nombre contiene el número de versión. Si Android lo solicita, autoriza la instalación desde la aplicación con la que hayas descargado el archivo. Requiere Android 8.0 o posterior (API 26).
 
 No requiere cuenta, servidor ni conexión. No solicita permisos de Internet, ubicación, contactos o acceso general al almacenamiento. No utiliza publicidad, analítica, alarmas ni servicios en segundo plano.
 
@@ -110,6 +110,6 @@ Consulta la ejecución **Publish signed Android release** en la pestaña Actions
 #### Recuperar una publicación interrumpida
 
 1. Detén cualquier reintento concurrente de la misma etiqueta y consulta en Actions el resultado de `build` y `publish`. Comprueba en GitHub que la etiqueta sigue apuntando al commit previsto y busca la release de esa etiqueta, incluidos los borradores. No muevas ni borres la etiqueta y no borres ni sustituyas assets existentes.
-2. Si no existe ninguna release, corrige primero la causa. Si el mismo commit y la configuración siguen siendo válidos, vuelve a ejecutar el workflow de esa etiqueta desde Actions; comprueba el resultado. Si hay que cambiar código o versión, integra la corrección en `main`, incrementa la versión y crea una etiqueta nueva.
+2. Si no existe ninguna release, corrige primero la causa. Si el mismo commit y la configuración siguen siendo válidos, vuelve a ejecutar el workflow de esa etiqueta desde Actions; comprueba el resultado. GitHub limita la reejecución a 30 días y 50 intentos y conserva la referencia, el SHA y los privilegios originales. Si ya no es posible reejecutar, o hay que cambiar código o versión, integra la corrección en `main`, incrementa la versión y crea una etiqueta nueva.
 3. Si existe una release parcial, no repitas `gh release create`: comprueba si es borrador o publicada y enumera sus assets. Descarga el artefacto `jornada-signed-release` de la ejecución correcta asociada al commit y etiqueta originales mientras siga disponible. Verifica la suma SHA-256, el certificado indicado arriba, el identificador `dev.jornada` y la versión; compara también el contenido y hash de cualquier asset ya presente con el artefacto. Si falta el artefacto, existe discrepancia o no puedes verificar su procedencia, conserva la release y sus archivos y prepara una nueva versión con una etiqueta nueva.
 4. Solo si los archivos existentes coinciden y has verificado el artefacto original, sube exclusivamente los archivos que falten a esa release, sin `--clobber`. Vuelve a descargar y comprobar ambos archivos. Si es un borrador, publícalo únicamente después de verificar que está completo y que su condición estable o preliminar es correcta. Una release ya publicada se deja publicada; no se reemplazan sus assets.
