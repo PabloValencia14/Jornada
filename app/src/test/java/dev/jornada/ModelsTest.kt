@@ -68,7 +68,7 @@ class ModelsTest {
         val out = ByteArrayOutputStream()
         exportWorkbook(out, Snapshot(listOf(e), listOf(plan(Slot("08:00", "15:00")))) , day, day)
         val parts = unzip(out.toByteArray())
-        assertEquals(5L, parts.keys.count { it.startsWith("xl/worksheets/") }.toLong())
+        assertEquals(6L, parts.keys.count { it.startsWith("xl/worksheets/") }.toLong())
         val xml = parts.getValue("xl/worksheets/sheet1.xml")
         assertTrue(xml.contains("&lt;dato&gt;")); assertFalse(xml.contains("<f>")); assertTrue(xml.contains("inlineStr"))
         assertTrue(parts.getValue("xl/worksheets/sheet2.xml").contains("420"))
@@ -96,6 +96,32 @@ class ModelsTest {
         val now = day.atTime(20, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val s = summarize(day, data, now)
         assertEquals(1, s.missing); assertEquals(300L, s.worked); assertTrue(s.incident)
+    }
+    @Test fun activeBreakFreezesEffectiveTimeAndResumes() {
+        val start = stamp(day, "08:00")
+        val e = Entry("e", start, null, "Europe/Madrid")
+        val paused = toggleBreak(e, start + 60 * 60000, "b")
+        assertEquals(60L, paused.effectiveMillis(start + 90 * 60000) / 60000)
+        val resumed = toggleBreak(paused, start + 90 * 60000, "unused")
+        assertEquals(90L, resumed.effectiveMillis(start + 120 * 60000) / 60000)
+        assertNull(resumed.activeBreak)
+    }
+    @Test fun multipleBreaksAndPaidTimeAreSeparated() {
+        val e = entry("08:00", "15:00").copy(breaks = listOf(
+            WorkBreak("b1", stamp(day, "10:00"), stamp(day, "10:15")),
+            WorkBreak("b2", stamp(day, "12:00"), stamp(day, "12:10"), true)))
+        validateEntry(e, emptyList())
+        val s = summarize(day, Snapshot(listOf(e), listOf(plan(Slot("08:00", "15:00")))))
+        assertEquals(395L, s.worked); assertEquals(25L, s.breakMinutes)
+        assertEquals(405L, s.credited); assertEquals(-15L, s.difference)
+        assertEquals(0L, s.late); assertEquals(0L, s.early)
+    }
+    @Test fun invalidBreaksAndOpenConfirmationAreRejected() {
+        val e = entry("08:00", "15:00")
+        val b = WorkBreak("b", stamp(day, "10:00"), stamp(day, "11:00"))
+        assertThrows(IllegalArgumentException::class.java) { validateEntry(e.copy(breaks = listOf(b.copy(end = null))), emptyList()) }
+        assertThrows(IllegalArgumentException::class.java) { validateEntry(e.copy(breaks = listOf(b, b.copy(id = "c"))), emptyList()) }
+        assertThrows(IllegalArgumentException::class.java) { validateEntry(e.copy(end = null, confirmed = true), emptyList()) }
     }
     private fun unzip(bytes: ByteArray): Map<String, String> = ZipInputStream(bytes.inputStream()).use { zip -> buildMap { while (true) { val part = zip.nextEntry ?: break; put(part.name, zip.readBytes().toString(Charsets.UTF_8)) } } }
 }
