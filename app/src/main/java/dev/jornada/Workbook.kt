@@ -38,6 +38,13 @@ fun exportWorkbook(out: OutputStream, data: Snapshot, from: LocalDate, to: Local
                 yield(listOf(e.id, b.id, e.date.toString(), e.local(b.start).format(dateTimeFormat), b.end?.let { e.local(it).format(dateTimeFormat) }.orEmpty(), b.end?.let { (it - b.start) / 60000 } ?: "", if (b.paid) "Sí" else "No", if (e.voided) "Anulado" else if (b.end == null) "Abierto" else "Cerrado"))
             } }
         },
+        "Marcas originales" to sequence {
+            yield(listOf("ID fichaje", "Marca registrada", "Fecha del registro", "Datos en el momento del fichaje"))
+            val ids = entries.map { "entries/${it.id}" }.toSet()
+            data.audit.filter { it.entity in ids && it.reason in listOf("Entrada registrada", "Salida registrada", "Inicio de descanso", "Fin de descanso") }.sortedBy { it.at }.forEach {
+                yield(listOf(it.entity.removePrefix("entries/"), it.reason, Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).format(dateTimeFormat), it.after))
+            }
+        },
         "Historial de fichajes" to sequence {
             yield(listOf("Fecha de modificación", "Registro", "Antes", "Después", "Motivo"))
             val ids = entries.map { "entries/${it.id}" }.toSet() + data.notes.filter { it.date in from.toString()..to.toString() }.map { "notes/${it.date}" }

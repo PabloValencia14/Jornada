@@ -63,12 +63,12 @@ class ModelsTest {
         val parts = unzip(out.toByteArray())
         assertTrue(parts.getValue("xl/worksheets/sheet1.xml").contains("Anulado"))
     }
-    @Test fun xlsxContainsFiveWorksheetsAndSafeTextNotFormulas() {
+    @Test fun xlsxContainsSevenWorksheetsAndSafeTextNotFormulas() {
         val e = entry("08:00", "15:00").copy(note = "=HYPERLINK(\"evil\") & <dato>")
         val out = ByteArrayOutputStream()
         exportWorkbook(out, Snapshot(listOf(e), listOf(plan(Slot("08:00", "15:00")))) , day, day)
         val parts = unzip(out.toByteArray())
-        assertEquals(6L, parts.keys.count { it.startsWith("xl/worksheets/") }.toLong())
+        assertEquals(7L, parts.keys.count { it.startsWith("xl/worksheets/") }.toLong())
         val xml = parts.getValue("xl/worksheets/sheet1.xml")
         assertTrue(xml.contains("&lt;dato&gt;")); assertFalse(xml.contains("<f>")); assertTrue(xml.contains("inlineStr"))
         assertTrue(parts.getValue("xl/worksheets/sheet2.xml").contains("420"))
@@ -122,6 +122,15 @@ class ModelsTest {
         assertThrows(IllegalArgumentException::class.java) { validateEntry(e.copy(breaks = listOf(b.copy(end = null))), emptyList()) }
         assertThrows(IllegalArgumentException::class.java) { validateEntry(e.copy(breaks = listOf(b, b.copy(id = "c"))), emptyList()) }
         assertThrows(IllegalArgumentException::class.java) { validateEntry(e.copy(end = null, confirmed = true), emptyList()) }
+    }
+    @Test fun breakDetailsAndOriginalMarksAreExported() {
+        val e = entry("08:00", "15:00").copy(breaks = listOf(WorkBreak("b1", stamp(day, "10:00"), stamp(day, "10:15"))))
+        val data = Snapshot(listOf(e), audit = listOf(Audit("a", e.start, "entries/e", "", "original", "Entrada registrada")))
+        val out = ByteArrayOutputStream(); exportWorkbook(out, data, day, day)
+        val parts = unzip(out.toByteArray())
+        assertTrue(parts.getValue("xl/worksheets/sheet5.xml").contains("b1"))
+        assertTrue(parts.getValue("xl/worksheets/sheet6.xml").contains("Entrada registrada"))
+        assertTrue(parts.getValue("xl/worksheets/sheet1.xml").contains("405"))
     }
     private fun unzip(bytes: ByteArray): Map<String, String> = ZipInputStream(bytes.inputStream()).use { zip -> buildMap { while (true) { val part = zip.nextEntry ?: break; put(part.name, zip.readBytes().toString(Charsets.UTF_8)) } } }
 }

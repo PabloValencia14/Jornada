@@ -12,8 +12,8 @@ android {
         applicationId = "dev.jornada"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "dev.jornada.SmokeTest"
     }
     val signingFile = rootProject.file("signing.properties")

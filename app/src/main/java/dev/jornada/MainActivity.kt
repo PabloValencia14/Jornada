@@ -143,7 +143,16 @@ fun Jornada(store: Store) {
                     else {
                         val contentModifier = Modifier.widthIn(max = 900.dp).fillMaxWidth()
                         when (page) {
-                            0 -> TodayScreen(data, now, busy, contentModifier, onPunch = { perform("Fichaje guardado") { store.punch() } }, onBreak = { perform("Descanso guardado") { store.punchBreak() } }, onAdd = { editingEntry = null; selectedDay = LocalDate.now().toString(); editor = "entry" }, onEdit = { editingEntry = it; editor = "entry" }, onSchedule = { page = 2 }, onNote = { selectedDay = LocalDate.now().toString(); editor = "note" })
+                            0 -> TodayScreen(data, now, busy, contentModifier, onPunch = {
+                                val active = data.entries.firstOrNull { !it.voided && it.end == null }
+                                perform("Fichaje guardado", {
+                                    if (active != null) {
+                                        editingEntry = data.entries.firstOrNull { it.id == active.id }
+                                        selectedDay = active.date.toString()
+                                        editor = "entry"
+                                    }
+                                }) { store.punch() }
+                            }, onBreak = { perform("Descanso guardado") { store.punchBreak() } }, onAdd = { editingEntry = null; selectedDay = LocalDate.now().toString(); editor = "entry" }, onEdit = { editingEntry = it; editor = "entry" }, onSchedule = { page = 2 }, onNote = { selectedDay = LocalDate.now().toString(); editor = "note" })
                             1 -> CalendarScreen(data, selectedDay, { selectedDay = it }, contentModifier, onAdd = { editingEntry = null; editor = "entry" }, onEdit = { editingEntry = it; editor = "entry" }, onNote = { editor = "note" })
                             2 -> ScheduleScreen(data, contentModifier, onAdd = { editingSchedule = null; editor = "schedule" }, onEdit = { editingSchedule = it; editor = "schedule" })
                             3 -> ReportScreen(data, exportFrom, exportTo, exportAll, { exportFrom = it }, { exportTo = it }, { exportAll = it }, busy, contentModifier,
@@ -260,7 +269,7 @@ fun Jornada(store: Store) {
             if (entry.confirmed) Status("Confirmado")
             if (entry.note.isNotBlank()) Muted(entry.note)
         }
-        IconButton(onClick = { onEdit(entry) }) { Icon(Icons.Default.Edit, "Editar fichaje") }
+        IconButton(onClick = { onEdit(entry) }) { Icon(if (entry.confirmed) Icons.Default.Check else Icons.Default.Edit, if (entry.confirmed) "Consultar parte confirmado" else "Editar fichaje") }
     }
 }
 

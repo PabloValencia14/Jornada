@@ -16,19 +16,19 @@ No requiere cuenta, servidor ni conexión. No solicita permisos de Internet, ubi
 
 ## Funciones
 
-- **Hoy:** entrada y salida en un toque; varios tramos diarios y estado de la jornada abierta.
+- **Hoy:** entrada y salida en un toque; descansos múltiples por tramo, cronómetros de trabajo efectivo y descanso, y estado persistente de la jornada abierta.
 - **Horario:** días de trabajo, hasta tres tramos por día, jornada partida y turnos nocturnos. Cada horario tiene fecha de vigencia; los anteriores se conservan.
 - **Calendario:** entradas, salidas, horas trabajadas, retrasos de entrada, salidas anticipadas y posteriores, y tramos sin fichajes.
 - **Casos puntuales:** justificaciones, vacaciones, festivos, baja, permiso u observaciones. Una justificación conserva las horas reales y explica la diferencia; un día exento deja de tener horas previstas.
-- **Correcciones:** altas manuales, edición y anulación con motivo obligatorio. Los valores anteriores quedan en el historial. Los registros anulados se pueden recuperar desde el calendario.
-- **Excel real `.xlsx`:** todas las fechas o un intervalo inclusivo. Incluye fichajes, resumen diario, incidencias, horarios e historial de cambios de los registros seleccionados. Los minutos son valores numéricos; los textos se guardan como texto, sin ejecutar fórmulas.
+- **Correcciones y confirmación:** altas manuales, edición, adición o eliminación de descansos y anulación con motivo obligatorio. Los partes cerrados se pueden confirmar para impedir nuevas ediciones. Los valores anteriores quedan en el historial. Los registros anulados se pueden recuperar desde el calendario.
+- **Excel real `.xlsx`:** todas las fechas o un intervalo inclusivo. Incluye fichajes, resumen diario, incidencias, horarios, descansos, marcas originales del reloj e historial de cambios de los registros seleccionados. Los minutos son valores numéricos; los textos se guardan como texto, sin ejecutar fórmulas.
 - **Copias JSON:** exportación y restauración completa. Antes de restaurar se guarda automáticamente una copia del estado anterior en el almacenamiento privado; se puede exportar desde Informe.
 - Tema claro y oscuro según el sistema; navegación inferior en móvil y lateral en tablet.
 
 ## Uso
 
 1. En **Horario**, añade tu horario e indica desde cuándo está vigente. Deja vacíos los días libres. Ejemplo: `08:00-15:00`; jornada partida: `08:00-13:00, 16:00-19:00`.
-2. En **Hoy**, pulsa **Fichar entrada** al empezar y **Fichar salida** al terminar. Para una pausa no trabajada, registra salida y una nueva entrada al volver.
+2. En **Hoy**, pulsa **Fichar entrada** al empezar y **Fichar salida** al terminar. Para una pausa, pulsa **Iniciar descanso** y luego **Finalizar descanso**. No puedes fichar la salida durante una pausa activa. Al salir, revisa el parte y, si todo es correcto, puedes confirmarlo.
 3. En **Calendario**, selecciona un día para consultar o corregir sus fichajes y anotar un caso puntual.
 4. En **Informe**, elige las fechas y pulsa **Exportar a Excel**. El selector de Android permite decidir dónde guardar el archivo.
 5. Guarda una copia completa periódicamente y antes de cambiar de dispositivo o desinstalar.
@@ -39,6 +39,8 @@ No requiere cuenta, servidor ni conexión. No solicita permisos de Internet, ubi
 - Un turno nocturno pertenece al **día de la entrada**, también al filtrar y exportar. Una salida igual a la hora de entrada no define un turno de 24 horas válido.
 - El horario previsto utiliza horas de reloj. Durante un cambio de hora, la duración real puede diferir de las horas previstas.
 - Los tramos de un día se agrupan por proximidad a los intervalos previstos. Para cada tramo, se compara la primera entrada y la última salida. Las pausas internas descuentan trabajo; no se cuentan como nuevas llegadas tarde.
+- Los descansos se descuentan del tiempo efectivo. Por defecto no computan como jornada; si un descanso debe computar, activa esa opción en su edición. El balance se calcula con el tiempo computable. Los fichajes antiguos se conservan sin reinterpretar sus intervalos.
+- Las copias JSON nuevas usan `jornada-2`; se pueden importar copias anteriores `jornada-1`. Las versiones antiguas de la app no pueden importar las nuevas copias.
 - La tolerancia se aplica al total diario de cada clase de diferencia. No modifica las marcas ni los minutos calculados.
 - Una salida posterior al horario se muestra como diferencia horaria; la app no determina su autorización o compensación.
 - Un fichaje abierto no tiene una salida inventada: muestra el tiempo transcurrido en pantalla y figura como abierto en el Excel.
