@@ -69,7 +69,7 @@ fun Jornada(store: Store) {
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(foreground) { if (foreground) while (true) { now = System.currentTimeMillis(); delay(60_000 - now % 60_000) } }
+    LaunchedEffect(foreground) { if (foreground) while (true) { now = System.currentTimeMillis(); delay(1000 - now % 1000) } }
     val snack = remember { SnackbarHostState() }
     fun perform(message: String, onSuccess: () -> Unit = {}, action: () -> Unit) {
         if (busy) return
@@ -143,7 +143,16 @@ fun Jornada(store: Store) {
                     else {
                         val contentModifier = Modifier.widthIn(max = 900.dp).fillMaxWidth()
                         when (page) {
-                            0 -> TodayScreen(data, now, busy, contentModifier, onPunch = { perform("Fichaje guardado") { store.punch() } }, onAdd = { editingEntry = null; selectedDay = LocalDate.now().toString(); editor = "entry" }, onEdit = { editingEntry = it; editor = "entry" }, onSchedule = { page = 2 }, onNote = { selectedDay = LocalDate.now().toString(); editor = "note" })
+                            0 -> TodayScreen(data, now, busy, contentModifier, onPunch = {
+                                val active = data.entries.firstOrNull { !it.voided && it.end == null }
+                                perform("Fichaje guardado", {
+                                    if (active != null) {
+                                        editingEntry = data.entries.firstOrNull { it.id == active.id }
+                                        selectedDay = active.date.toString()
+                                        editor = "entry"
+                                    }
+                                }) { store.punch() }
+                            }, onBreak = { perform("Descanso guardado") { store.punchBreak() } }, onAdd = { editingEntry = null; selectedDay = LocalDate.now().toString(); editor = "entry" }, onEdit = { editingEntry = it; editor = "entry" }, onSchedule = { page = 2 }, onNote = { selectedDay = LocalDate.now().toString(); editor = "note" })
                             1 -> CalendarScreen(data, selectedDay, { selectedDay = it }, contentModifier, onAdd = { editingEntry = null; editor = "entry" }, onEdit = { editingEntry = it; editor = "entry" }, onNote = { editor = "note" })
                             2 -> ScheduleScreen(data, contentModifier, onAdd = { editingSchedule = null; editor = "schedule" }, onEdit = { editingSchedule = it; editor = "schedule" })
                             3 -> ReportScreen(data, exportFrom, exportTo, exportAll, { exportFrom = it }, { exportTo = it }, { exportAll = it }, busy, contentModifier,
@@ -167,7 +176,7 @@ fun Jornada(store: Store) {
     if (editor != null) {
         ModalBottomSheet(onDismissRequest = { if (!busy) editor = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             when (editor) {
-                "entry" -> EntryEditor(editingEntry, LocalDate.parse(selectedDay), busy) { entry, reason -> perform("Registro guardado", { editor = null }) { store.save(entry, reason) } }
+                "entry" -> EntryEditor(editingEntry, LocalDate.parse(selectedDay), busy, onConfirm = { id -> perform("Parte confirmado", { editor = null }) { store.confirm(id) } }) { entry, reason -> perform("Registro guardado", { editor = null }) { store.save(entry, reason) } }
                 "schedule" -> ScheduleEditor(editingSchedule, busy) { schedule -> perform("Horario guardado", { editor = null }) { store.save(schedule) } }
                 "note" -> NoteEditor(selectedDay, data.notes.find { it.date == selectedDay }, busy) { note -> perform("Caso puntual guardado", { editor = null }) { store.save(note) } }
                 "audit" -> AuditScreen(data.audit)
@@ -192,7 +201,7 @@ fun Jornada(store: Store) {
 @Composable private fun EmptyState(title: String, detail: String) { Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(title, style = MaterialTheme.typography.titleMedium); Muted(detail) } }
 @Composable private fun Status(text: String, warning: Boolean = false) { Surface(color = if (warning) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(8.dp)) { Text(text, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, color = if (warning) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer) } }
 
-@Composable private fun TodayScreen(data: Snapshot, now: Long, busy: Boolean, modifier: Modifier, onPunch: () -> Unit, onAdd: () -> Unit, onEdit: (Entry) -> Unit, onSchedule: () -> Unit, onNote: () -> Unit) {
+@Composable private fun TodayScreen(data: Snapshot, now: Long, busy: Boolean, modifier: Modifier, onPunch: () -> Unit, onBreak: () -> Unit, onAdd: () -> Unit, onEdit: (Entry) -> Unit, onSchedule: () -> Unit, onNote: () -> Unit) {
     val today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
     val open = data.entries.find { !it.voided && it.end == null }
     val s = summarize(today, data, now)
@@ -200,15 +209,24 @@ fun Jornada(store: Store) {
         item { Text(today.format(humanDate).replaceFirstChar { it.titlecase(es) }, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(if (open == null) "Hoy" else "Jornada en curso", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Medium)
+                Text(if (open == null) "Hoy" else if (open.activeBreak != null) "En descanso" else "Jornada en curso", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Medium)
                 Text(Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).format(shortTime), style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Light)
                 if (open != null) {
-                    Status("Entrada a las ${open.local(open.start).format(shortTime)} · ${minutes((now - open.start).coerceAtLeast(0) / 60000)}")
+                    Status("Entrada a las ${open.local(open.start).format(shortTime)}")
+                    Muted("Trabajo efectivo")
+                    Text(clockDuration(open.effectiveMillis(now)), style = MaterialTheme.typography.headlineMedium)
+                    if (open.activeBreak != null) {
+                        Muted("Descanso en curso")
+                        Text(clockDuration((now - open.activeBreak!!.start).coerceAtLeast(0)), style = MaterialTheme.typography.headlineMedium)
+                    } else if (open.breaks.isNotEmpty()) Muted("Descansos: ${minutes(open.breakMillis(now) / 60000)}")
                     if (open.date != today) Status("Hay una entrada abierta del ${open.date}. Revisa la salida.", true)
                 } else Muted(if (s.entries.isEmpty()) "Cuando empieces, registra tu entrada." else "Fuera de jornada. Puedes iniciar otro tramo.")
-                Button(onClick = onPunch, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp), shape = RoundedCornerShape(16.dp)) {
+                Button(onClick = onPunch, enabled = !busy && open?.activeBreak == null, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp), shape = RoundedCornerShape(16.dp)) {
                     Icon(if (open == null) Icons.Default.PlayArrow else Icons.Default.Check, null)
                     Spacer(Modifier.width(12.dp)); Text(if (open == null) "Fichar entrada" else "Fichar salida", style = MaterialTheme.typography.titleMedium)
+                }
+                if (open != null) OutlinedButton(onClick = onBreak, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                    Text(if (open.activeBreak == null) "Iniciar descanso" else "Finalizar descanso")
                 }
             }
         }
@@ -231,6 +249,7 @@ fun Jornada(store: Store) {
 @Composable private fun Summary(s: DaySummary) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(if (s.open) "Trabajado hasta ahora" else "Tiempo trabajado"); Text(minutes(s.worked), fontWeight = FontWeight.SemiBold) }
+        if (s.breakMinutes > 0) Muted("Descansos: ${minutes(s.breakMinutes)} · computables: ${minutes(s.paidBreakMinutes)} · total computable: ${minutes(s.credited)}")
         if (!s.open && s.planned > 0) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Muted("Balance con lo previsto"); Text("${if (s.difference > 0) "+" else ""}${minutes(s.difference)}") }
         if (s.late > 0) Status("Entrada: ${s.late} min después${if (s.late <= s.tolerance) " · dentro de tolerancia" else ""}", s.late > s.tolerance)
         if (s.early > 0) Status("Salida: ${s.early} min antes", s.early > s.tolerance)
@@ -243,10 +262,14 @@ fun Jornada(store: Store) {
     Row(Modifier.fillMaxWidth().clickable { onEdit(entry) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("${entry.local(entry.start).format(shortTime)}  →  ${entry.end?.let { entry.local(it).format(shortTime) } ?: "En curso"}", style = MaterialTheme.typography.titleMedium)
-            Muted(if (entry.voided) "Anulado · ${entry.reason}" else if (entry.end == null) "Entrada registrada" else "${minutes((entry.end - entry.start) / 60000)}${if (entry.local(entry.end).toLocalDate() != entry.date) " · salida ${entry.local(entry.end).toLocalDate()}" else ""}")
+            Muted(if (entry.voided) "Anulado · ${entry.reason}" else if (entry.end == null) "Entrada registrada" else "${minutes(entry.effectiveMillis(entry.end) / 60000)}${if (entry.local(entry.end).toLocalDate() != entry.date) " · salida ${entry.local(entry.end).toLocalDate()}" else ""}")
+            entry.breaks.sortedBy { it.start }.forEach { b ->
+                Muted("Descanso ${entry.local(b.start).format(shortTime)}–${b.end?.let { entry.local(it).format(shortTime) } ?: "En curso"}${if (b.paid) " · computable" else ""}")
+            }
+            if (entry.confirmed) Status("Confirmado")
             if (entry.note.isNotBlank()) Muted(entry.note)
         }
-        IconButton(onClick = { onEdit(entry) }) { Icon(Icons.Default.Edit, "Editar fichaje") }
+        IconButton(onClick = { onEdit(entry) }) { Icon(if (entry.confirmed) Icons.Default.Check else Icons.Default.Edit, if (entry.confirmed) "Consultar parte confirmado" else "Editar fichaje") }
     }
 }
 
@@ -337,7 +360,17 @@ fun Jornada(store: Store) {
     OutlinedTextField(value, {}, readOnly = true, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), trailingIcon = { IconButton(onClick = { val t = runCatching { LocalTime.parse(value) }.getOrDefault(LocalTime.now()); TimePickerDialog(context, { _, h, m -> onChange(LocalTime.of(h, m).toString()) }, t.hour, t.minute, true).show() }) { Icon(Icons.Default.Edit, "Elegir $label") } })
 }
 
-@Composable private fun EntryEditor(existing: Entry?, day: LocalDate, busy: Boolean, onSave: (Entry, String) -> Unit) {
+@Composable private fun EntryEditor(existing: Entry?, day: LocalDate, busy: Boolean, onConfirm: (String) -> Unit, onSave: (Entry, String) -> Unit) {
+    if (existing?.confirmed == true) {
+        Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Parte confirmado", style = MaterialTheme.typography.headlineSmall)
+            Muted("No se puede modificar un parte confirmado.")
+            Text("${existing.local(existing.start)} → ${existing.end?.let { existing.local(it) }}")
+            existing.breaks.forEach { b -> Muted("Descanso: ${existing.local(b.start)} → ${b.end?.let { existing.local(it) }}") }
+            if (existing.note.isNotBlank()) Text(existing.note)
+        }
+        return
+    }
     val initialStart = existing?.local(existing.start) ?: day.atTime(LocalTime.now().withSecond(0).withNano(0))
     var date by rememberSaveable { mutableStateOf(initialStart.toLocalDate().toString()) }
     var time by rememberSaveable { mutableStateOf(initialStart.toLocalTime().format(shortTime)) }
@@ -347,6 +380,15 @@ fun Jornada(store: Store) {
     var note by rememberSaveable { mutableStateOf(existing?.note.orEmpty()) }
     var reason by rememberSaveable { mutableStateOf("") }
     var voided by rememberSaveable { mutableStateOf(existing?.voided ?: false) }
+    var breaks by remember { mutableStateOf(existing?.breaks.orEmpty()) }
+    val zone = ZoneId.of(existing?.zone ?: ZoneId.systemDefault().id)
+    var confirmDialog by remember { mutableStateOf(false) }
+    if (confirmDialog && existing != null) AlertDialog(
+        onDismissRequest = { confirmDialog = false }, title = { Text("¿Confirmar parte?") },
+        text = { Text("Se confirmará el registro guardado y no podrás editarlo después. Guarda primero cualquier cambio.") },
+        confirmButton = { TextButton(onClick = { confirmDialog = false; onConfirm(existing.id) }) { Text("Confirmar") } },
+        dismissButton = { TextButton(onClick = { confirmDialog = false }) { Text("Cancelar") } }
+    )
     var error by remember { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(if (existing == null) "Añadir fichaje" else "Corregir fichaje", style = MaterialTheme.typography.headlineSmall)
@@ -354,6 +396,18 @@ fun Jornada(store: Store) {
         DateField("Fecha de entrada", date) { date = it }; TimeField("Hora de entrada", time) { time = it }
         Row(verticalAlignment = Alignment.CenterVertically) { Text("Tiene salida", Modifier.weight(1f)); Switch(closed, { closed = it }) }
         if (closed) { DateField("Fecha de salida", endDate) { endDate = it }; TimeField("Hora de salida", endTime) { endTime = it } }
+        SectionTitle("Descansos", "Añadir") {
+            try {
+            val start = editedTimestamp(date, time, zone, existing?.start)
+            val limit = if (closed) editedTimestamp(endDate, endTime, zone, existing?.end) else System.currentTimeMillis()
+            val candidate = maxOf(start, breaks.maxOfOrNull { it.end ?: limit } ?: start)
+            if (limit > candidate) breaks = breaks + WorkBreak(uid(), candidate, minOf(candidate + 600_000, limit))
+            else error = "No hay espacio para otro descanso; ajusta primero las horas."
+            } catch (e: Exception) { error = e.message ?: "Revisa las fechas." }
+        }
+        breaks.forEach { b -> key(b.id) {
+            BreakEditor(b, zone, onChange = { updated -> breaks = breaks.map { if (it.id == updated.id) updated else it } }, onDelete = { breaks = breaks.filterNot { it.id == b.id } })
+        } }
         OutlinedTextField(note, { note = it.take(2000) }, label = { Text("Nota (opcional)") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(reason, { reason = it.take(2000) }, label = { Text("Motivo de la corrección") }, placeholder = { Text("Por ejemplo: olvidé fichar la salida") }, modifier = Modifier.fillMaxWidth(), isError = error.isNotBlank())
         if (existing != null) Row(verticalAlignment = Alignment.CenterVertically) { Text("Anular este registro", Modifier.weight(1f)); Switch(voided, { voided = it }) }
@@ -362,10 +416,42 @@ fun Jornada(store: Store) {
             try {
                 require(reason.isNotBlank()) { "Indica el motivo para dejar constancia." }
                 val zone = ZoneId.of(existing?.zone ?: ZoneId.systemDefault().id)
-                val entry = Entry(existing?.id ?: uid(), editedTimestamp(date, time, zone, existing?.start), if (closed) editedTimestamp(endDate, endTime, zone, existing?.end) else null, zone.id, note.trim(), reason.trim(), voided)
+                val entry = Entry(existing?.id ?: uid(), editedTimestamp(date, time, zone, existing?.start), if (closed) editedTimestamp(endDate, endTime, zone, existing?.end) else null, zone.id, note.trim(), reason.trim(), voided, breaks)
                 validateEntry(entry, emptyList()); onSave(entry, reason.trim())
             } catch (e: Exception) { error = e.message ?: "Revisa las horas y las fechas." }
         }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Guardar registro") }
+        if (existing?.end != null && !existing.voided) OutlinedButton(onClick = { confirmDialog = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Confirmar parte guardado") }
+    }
+}
+
+private fun clockDuration(millis: Long): String {
+    val seconds = millis.coerceAtLeast(0) / 1000
+    return String.format(Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+}
+
+@Composable private fun BreakEditor(b: WorkBreak, zone: ZoneId, onChange: (WorkBreak) -> Unit, onDelete: () -> Unit) {
+    fun local(t: Long) = Instant.ofEpochMilli(t).atZone(zone).toLocalDateTime()
+    var error by remember { mutableStateOf("") }
+    fun edit(action: () -> WorkBreak) {
+        try { onChange(action()); error = "" } catch (e: Exception) { error = e.message ?: "Revisa las fechas." }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        HorizontalDivider()
+        val a = local(b.start)
+        DateField("Fecha de inicio", a.toLocalDate().toString()) { d -> edit { b.copy(start = editedTimestamp(d, a.format(shortTime), zone, b.start)) } }
+        TimeField("Inicio de descanso", a.format(shortTime)) { time -> edit { b.copy(start = editedTimestamp(a.toLocalDate().toString(), time, zone, b.start)) } }
+        val end = b.end
+        if (end != null) {
+            val z = local(end)
+            DateField("Fecha de fin", z.toLocalDate().toString()) { d -> edit { b.copy(end = editedTimestamp(d, z.format(shortTime), zone, end)) } }
+            TimeField("Fin de descanso", z.format(shortTime)) { time -> edit { b.copy(end = editedTimestamp(z.toLocalDate().toString(), time, zone, end)) } }
+        } else {
+            Muted("Descanso activo")
+            TextButton(onClick = { edit { b.copy(end = System.currentTimeMillis()) } }) { Text("Registrar fin ahora") }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) { Text("Computa como jornada", Modifier.weight(1f)); Switch(b.paid, { onChange(b.copy(paid = it)) }) }
+        TextButton(onClick = onDelete) { Text("Eliminar descanso") }
+        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
     }
 }
 

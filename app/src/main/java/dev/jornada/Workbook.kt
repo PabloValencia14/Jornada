@@ -14,14 +14,14 @@ fun exportWorkbook(out: OutputStream, data: Snapshot, from: LocalDate, to: Local
     val dayList = generateSequence(from) { it.plusDays(1) }.takeWhile { it <= to }.toList()
     val sheets = listOf(
         "Fichajes" to sequence {
-            yield(listOf("ID", "Fecha de jornada", "Entrada", "Salida", "Zona horaria", "Minutos trabajados", "Estado", "Nota", "Motivo de corrección"))
-            entries.forEach { e -> yield(listOf(e.id, e.date.toString(), e.local(e.start).format(dateTimeFormat), e.end?.let { e.local(it).format(dateTimeFormat) }.orEmpty(), e.zone, e.end?.let { (it - e.start) / 60000 } ?: "", if (e.voided) "Anulado" else if (e.end == null) "Abierto" else "Cerrado", e.note, e.reason)) }
+            yield(listOf("ID", "Fecha de jornada", "Entrada", "Salida", "Zona horaria", "Minutos trabajados", "Estado", "Nota", "Motivo de corrección", "Minutos brutos", "Minutos de descanso", "Descanso computable (min)", "Minutos computables", "Confirmado"))
+            entries.forEach { e -> yield(listOf(e.id, e.date.toString(), e.local(e.start).format(dateTimeFormat), e.end?.let { e.local(it).format(dateTimeFormat) }.orEmpty(), e.zone, e.end?.let { e.effectiveMillis(it) / 60000 } ?: "", if (e.voided) "Anulado" else if (e.end == null) "Abierto" else "Cerrado", e.note, e.reason, e.end?.let { e.grossMillis(it) / 60000 } ?: "", e.end?.let { e.breakMillis(it) / 60000 } ?: "", e.end?.let { e.breakMillis(it, true) / 60000 } ?: "", e.end?.let { e.creditedMillis(it) / 60000 } ?: "", if (e.confirmed) "Sí" else "No")) }
         },
         "Resumen diario" to sequence {
-            yield(listOf("Fecha", "Horario previsto", "Minutos previstos", "Minutos trabajados", "Balance (min)", "Retraso entrada (min)", "Salida anticipada (min)", "Salida posterior (min)", "Tolerancia (min)", "Estado", "Caso puntual", "Justificación", "Tramos sin fichajes"))
+            yield(listOf("Fecha", "Horario previsto", "Minutos previstos", "Minutos trabajados", "Balance (min)", "Retraso entrada (min)", "Salida anticipada (min)", "Salida posterior (min)", "Tolerancia (min)", "Estado", "Caso puntual", "Justificación", "Tramos sin fichajes", "Descansos (min)", "Descanso computable (min)", "Tiempo computable (min)"))
             dayList.forEach { day ->
                 val s = summarize(day, data)
-                if (s.planned > 0 || s.entries.isNotEmpty() || s.note != null) yield(listOf(day.toString(), s.slots.joinToString(" / ") { "${it.start}–${it.end}" }, s.planned, if (s.open) "En curso" else s.worked, if (s.open) "" else s.difference, s.late, s.early, s.after, s.tolerance, if (s.open) "Abierto" else if (s.entries.isEmpty() && s.planned > 0) "Sin fichajes" else if (s.incident) "Con diferencias" else "Registrado", s.note?.kind.orEmpty(), s.note?.note.orEmpty(), s.missing))
+                if (s.planned > 0 || s.entries.isNotEmpty() || s.note != null) yield(listOf(day.toString(), s.slots.joinToString(" / ") { "${it.start}–${it.end}" }, s.planned, if (s.open) "En curso" else s.worked, if (s.open) "" else s.difference, s.late, s.early, s.after, s.tolerance, if (s.open) "Abierto" else if (s.entries.isEmpty() && s.planned > 0) "Sin fichajes" else if (s.incident) "Con diferencias" else "Registrado", s.note?.kind.orEmpty(), s.note?.note.orEmpty(), s.missing, s.breakMinutes, s.paidBreakMinutes, if (s.open) "En curso" else s.credited))
             }
         },
         "Incidencias" to sequence {
@@ -31,6 +31,19 @@ fun exportWorkbook(out: OutputStream, data: Snapshot, from: LocalDate, to: Local
         "Horarios" to sequence {
             yield(listOf("Vigente desde", "Nombre", "Tolerancia (min)", "Día (1=lunes)", "Tramos"))
             data.schedules.filter { it.effective <= to.toString() }.sortedBy { it.effective }.forEach { s -> (1..7).forEach { d -> yield(listOf(s.effective, s.name, s.tolerance, d, s.days[d].orEmpty().joinToString(" / ") { "${it.start}–${it.end}" })) } }
+        },
+        "Descansos" to sequence {
+            yield(listOf("ID fichaje", "ID descanso", "Fecha de jornada", "Inicio", "Fin", "Duración (min)", "Computable", "Estado"))
+            entries.forEach { e -> e.breaks.sortedBy { it.start }.forEach { b ->
+                yield(listOf(e.id, b.id, e.date.toString(), e.local(b.start).format(dateTimeFormat), b.end?.let { e.local(it).format(dateTimeFormat) }.orEmpty(), b.end?.let { (it - b.start) / 60000 } ?: "", if (b.paid) "Sí" else "No", if (e.voided) "Anulado" else if (b.end == null) "Abierto" else "Cerrado"))
+            } }
+        },
+        "Marcas originales" to sequence {
+            yield(listOf("ID fichaje", "Marca registrada", "Fecha del registro", "Datos en el momento del fichaje"))
+            val ids = entries.map { "entries/${it.id}" }.toSet()
+            data.audit.filter { it.entity in ids && it.reason in listOf("Entrada registrada", "Salida registrada", "Inicio de descanso", "Fin de descanso") }.sortedBy { it.at }.forEach {
+                yield(listOf(it.entity.removePrefix("entries/"), it.reason, Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).format(dateTimeFormat), it.after))
+            }
         },
         "Historial de fichajes" to sequence {
             yield(listOf("Fecha de modificación", "Registro", "Antes", "Después", "Motivo"))

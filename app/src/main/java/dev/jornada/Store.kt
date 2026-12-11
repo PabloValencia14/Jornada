@@ -9,7 +9,7 @@ import java.time.*
 import java.util.UUID
 
 fun uid() = UUID.randomUUID().toString()
-fun Entry.json() = JSONObject().put("id", id).put("start", start).put("end", end ?: JSONObject.NULL).put("zone", zone).put("note", note).put("reason", reason).put("voided", voided)
+fun Entry.json() = JSONObject().put("id", id).put("start", start).put("end", end ?: JSONObject.NULL).put("zone", zone).put("note", note).put("reason", reason).put("voided", voided).put("confirmed", confirmed).put("breaks", JSONArray(breaks.map { JSONObject().put("id", it.id).put("start", it.start).put("end", it.end ?: JSONObject.NULL).put("paid", it.paid) }))
 fun Schedule.json(): JSONObject {
     val daysJson = JSONObject()
     days.forEach { (d, slots) -> daysJson.put(d.toString(), JSONArray(slots.map { JSONObject().put("start", it.start).put("end", it.end) })) }
@@ -17,7 +17,7 @@ fun Schedule.json(): JSONObject {
 }
 fun DayNote.json() = JSONObject().put("date", date).put("kind", kind).put("note", note)
 fun Audit.json() = JSONObject().put("id", id).put("at", at).put("entity", entity).put("before", before).put("after", after).put("reason", reason)
-fun entryFrom(o: JSONObject) = Entry(o.getString("id"), o.getLong("start"), if (o.isNull("end")) null else o.getLong("end"), o.getString("zone"), o.optString("note"), o.optString("reason"), o.optBoolean("voided"))
+fun entryFrom(o: JSONObject) = Entry(o.getString("id"), o.getLong("start"), if (o.isNull("end")) null else o.getLong("end"), o.getString("zone"), o.optString("note"), o.optString("reason"), o.optBoolean("voided"), o.optJSONArray("breaks")?.objects()?.map { WorkBreak(it.getString("id"), it.getLong("start"), if (it.isNull("end")) null else it.getLong("end"), it.optBoolean("paid")) }.orEmpty(), o.optBoolean("confirmed"))
 fun scheduleFrom(o: JSONObject): Schedule {
     val days = o.getJSONObject("days")
     return Schedule(o.getString("id"), o.getString("effective"), o.getString("name"), o.getInt("tolerance"), days.keys().asSequence().associate { k -> k.toInt() to days.getJSONArray(k).objects().map { Slot(it.getString("start"), it.getString("end")) } })
@@ -32,7 +32,7 @@ fun describeAudit(raw: String, entity: String): String {
             entity.startsWith("entries/") -> {
                 val e = entryFrom(o)
                 val f = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss")
-                "Entrada: ${e.local(e.start).format(f)} · Salida: ${e.end?.let { e.local(it).format(f) } ?: "Sin salida"}${if (e.voided) " · Anulado" else ""}${if (e.note.isNotBlank()) " · ${e.note}" else ""}"
+                "Entrada: ${e.local(e.start).format(f)} · Salida: ${e.end?.let { e.local(it).format(f) } ?: "Sin salida"}${if (e.voided) " · Anulado" else ""}${if (e.note.isNotBlank()) " · ${e.note}" else ""}${if (e.confirmed) " · Confirmado" else ""}${e.breaks.joinToString("") { b -> " · Descanso ${e.local(b.start).format(f)}–${b.end?.let { e.local(it).format(f) } ?: "En curso"}${if (b.paid) " (computable)" else ""}" }}"
             }
             entity.startsWith("schedules/") -> { val s = scheduleFrom(o); "${s.name}, desde ${s.effective}, tolerancia ${s.tolerance} min. " + s.days.toSortedMap().entries.joinToString("; ") { (d, slots) -> "${DayOfWeek.of(d).getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.forLanguageTag("es-ES"))}: ${slots.joinToString(", ") { "${it.start}–${it.end}" }.ifEmpty { "Libre" }}" } }
             entity.startsWith("notes/") -> { val n = noteFrom(o); "${n.kind}: ${n.note}" }
@@ -41,11 +41,11 @@ fun describeAudit(raw: String, entity: String): String {
     }.getOrDefault("Detalle no disponible; conserva una copia completa para revisarlo.")
 }
 fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
-fun Snapshot.backup() = JSONObject().put("format", "jornada-1").put("exportedAt", Instant.now().toString()).put("entries", JSONArray(entries.map { it.json() })).put("schedules", JSONArray(schedules.map { it.json() })).put("notes", JSONArray(notes.map { it.json() })).put("audit", JSONArray(audit.map { it.json() })).toString(2)
+fun Snapshot.backup() = JSONObject().put("format", "jornada-2").put("exportedAt", Instant.now().toString()).put("entries", JSONArray(entries.map { it.json() })).put("schedules", JSONArray(schedules.map { it.json() })).put("notes", JSONArray(notes.map { it.json() })).put("audit", JSONArray(audit.map { it.json() })).toString(2)
 fun readBackup(text: String): Snapshot {
     require(text.length <= 10_000_000) { "La copia supera 10 MB." }
     val o = JSONObject(text)
-    require(o.getString("format") == "jornada-1") { "El archivo no es una copia de Jornada compatible." }
+    require(o.getString("format") in listOf("jornada-1", "jornada-2")) { "El archivo no es una copia de Jornada compatible." }
     val result = Snapshot(o.getJSONArray("entries").objects().map(::entryFrom), o.getJSONArray("schedules").objects().map(::scheduleFrom), o.getJSONArray("notes").objects().map(::noteFrom), o.getJSONArray("audit").objects().map(::auditFrom))
     require(result.entries.map { it.id }.distinct().size == result.entries.size && result.schedules.map { it.id }.distinct().size == result.schedules.size && result.notes.map { it.date }.distinct().size == result.notes.size && result.audit.map { it.id }.distinct().size == result.audit.size) { "La copia contiene identificadores duplicados." }
     require(result.schedules.map { it.effective }.distinct().size == result.schedules.size) { "La copia contiene horarios con la misma vigencia." }
@@ -81,6 +81,7 @@ class Store(private val context: Context) : SQLiteOpenHelper(context, "jornada.d
     @Synchronized fun save(entry: Entry, reason: String) {
         val data = snapshot()
         require(data.entries.none { it.id == entry.id } || reason.isNotBlank()) { "Indica el motivo de la corrección." }
+        require(data.entries.none { it.id == entry.id && it.confirmed }) { "Este parte está confirmado y no se puede modificar." }
         validateEntry(entry, data.entries)
         change("entries", entry.id, entry.json(), reason)
     }
@@ -88,7 +89,20 @@ class Store(private val context: Context) : SQLiteOpenHelper(context, "jornada.d
         val active = snapshot().entries.firstOrNull { !it.voided && it.end == null }
         val now = System.currentTimeMillis()
         if (active == null) save(Entry(uid(), now, null, ZoneId.systemDefault().id), "Entrada registrada")
-        else save(active.copy(end = now), "Salida registrada")
+        else {
+            require(active.activeBreak == null) { "Finaliza el descanso antes de fichar la salida." }
+            save(active.copy(end = now), "Salida registrada")
+        }
+    }
+    @Synchronized fun punchBreak() {
+        val active = snapshot().entries.firstOrNull { !it.voided && it.end == null }
+            ?: error("Ficha la entrada antes de iniciar un descanso.")
+        save(toggleBreak(active, System.currentTimeMillis(), uid()), if (active.activeBreak == null) "Inicio de descanso" else "Fin de descanso")
+    }
+    @Synchronized fun confirm(id: String) {
+        val entry = snapshot().entries.firstOrNull { it.id == id } ?: error("No existe el fichaje.")
+        require(entry.end != null && !entry.voided && !entry.confirmed) { "Solo se puede confirmar un fichaje cerrado y válido." }
+        save(entry.copy(confirmed = true), "Parte confirmado")
     }
     @Synchronized fun save(schedule: Schedule) {
         validateSchedule(schedule)

@@ -12,15 +12,21 @@ data class Slot(val start: String, val end: String) {
     }
 }
 data class Schedule(val id: String, val effective: String, val name: String, val tolerance: Int, val days: Map<Int, List<Slot>>)
-data class Entry(val id: String, val start: Long, val end: Long?, val zone: String, val note: String = "", val reason: String = "", val voided: Boolean = false) {
+data class WorkBreak(val id: String, val start: Long, val end: Long?, val paid: Boolean = false)
+data class Entry(val id: String, val start: Long, val end: Long?, val zone: String, val note: String = "", val reason: String = "", val voided: Boolean = false, val breaks: List<WorkBreak> = emptyList(), val confirmed: Boolean = false) {
+    val activeBreak get() = breaks.firstOrNull { it.end == null }
+    fun grossMillis(now: Long) = ((end ?: now) - start).coerceAtLeast(0)
+    fun breakMillis(now: Long, paidOnly: Boolean = false) = breaks.filter { !paidOnly || it.paid }.sumOf { ((it.end ?: now) - it.start).coerceAtLeast(0) }
+    fun effectiveMillis(now: Long) = (grossMillis(now) - breakMillis(now)).coerceAtLeast(0)
+    fun creditedMillis(now: Long) = effectiveMillis(now) + breakMillis(now, true)
     val date: LocalDate get() = Instant.ofEpochMilli(start).atZone(ZoneId.of(zone)).toLocalDate()
     fun local(time: Long) = Instant.ofEpochMilli(time).atZone(ZoneId.of(zone)).toLocalDateTime()
 }
 data class DayNote(val date: String, val kind: String, val note: String)
 data class Audit(val id: String, val at: Long, val entity: String, val before: String, val after: String, val reason: String)
 data class Snapshot(val entries: List<Entry> = emptyList(), val schedules: List<Schedule> = emptyList(), val notes: List<DayNote> = emptyList(), val audit: List<Audit> = emptyList())
-data class DaySummary(val planned: Long, val worked: Long, val late: Long, val early: Long, val after: Long, val open: Boolean, val slots: List<Slot>, val note: DayNote?, val entries: List<Entry>, val tolerance: Int, val missing: Int) {
-    val difference get() = worked - planned
+data class DaySummary(val planned: Long, val worked: Long, val late: Long, val early: Long, val after: Long, val open: Boolean, val slots: List<Slot>, val note: DayNote?, val entries: List<Entry>, val tolerance: Int, val missing: Int, val breakMinutes: Long = 0, val paidBreakMinutes: Long = 0, val credited: Long = worked) {
+    val difference get() = credited - planned
     val incident get() = late > tolerance || early > tolerance || after > tolerance || missing > 0
 }
 
@@ -29,7 +35,7 @@ fun summarize(day: LocalDate, data: Snapshot, now: Long = System.currentTimeMill
     val note = data.notes.find { it.date == day.toString() }
     val slots = if (note?.kind in listOf("Vacaciones", "Festivo", "Baja", "Permiso")) emptyList() else plan?.days?.get(day.dayOfWeek.value).orEmpty()
     val entries = data.entries.filter { !it.voided && it.date == day }.sortedBy { it.start }
-    val worked = entries.sumOf { max(0, (it.end ?: now) - it.start) } / 60000
+    val worked = entries.sumOf { it.effectiveMillis(now) } / 60000
     val planned = slots.sumOf { (a, b) -> val p = Slot(a, b).bounds(day); Duration.between(p.first, p.second).toMinutes() }
     var late = 0L; var early = 0L; var after = 0L
     val groups = entries.groupBy { entry ->
@@ -54,7 +60,7 @@ fun summarize(day: LocalDate, data: Snapshot, now: Long = System.currentTimeMill
     }
     val localNow = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDateTime()
     val missing = slots.indices.count { groups[it].isNullOrEmpty() && slots[it].bounds(day).second < localNow }
-    return DaySummary(planned, worked, late, early, after, entries.any { it.end == null }, slots, note, entries, plan?.tolerance ?: 0, missing)
+    return DaySummary(planned, worked, late, early, after, entries.any { it.end == null }, slots, note, entries, plan?.tolerance ?: 0, missing, entries.sumOf { it.breakMillis(now) } / 60000, entries.sumOf { it.breakMillis(now, true) } / 60000, entries.sumOf { it.creditedMillis(now) } / 60000)
 }
 
 fun validateSchedule(s: Schedule) {
@@ -82,6 +88,16 @@ fun validateEntry(entry: Entry, others: List<Entry>, now: Long = System.currentT
     require(entry.end == null || entry.end > entry.start) { "La salida debe ser posterior a la entrada." }
     require(entry.end == null || entry.end <= now + 60000) { "La salida no puede estar en el futuro." }
     require(entry.note.length <= 2000 && entry.reason.length <= 2000) { "El texto supera 2000 caracteres." }
+    require(!entry.confirmed || entry.end != null) { "Solo se pueden confirmar fichajes cerrados." }
+    require(entry.breaks.map { it.id }.distinct().size == entry.breaks.size) { "Hay descansos duplicados." }
+    require(entry.breaks.count { it.end == null } <= 1) { "Solo puede haber un descanso activo." }
+    val ordered = entry.breaks.sortedBy { it.start }
+    ordered.forEach { b ->
+        require(b.start >= entry.start && b.start <= now + 60000) { "El descanso debe comenzar dentro de la jornada." }
+        require(b.end == null || (b.end > b.start && b.end <= now + 60000)) { "Fin de descanso no válido." }
+        require(entry.end == null || (b.end != null && b.end <= entry.end)) { "Finaliza los descansos dentro de la jornada." }
+    }
+    require(ordered.zipWithNext().all { (a, b) -> a.end != null && a.end <= b.start }) { "Los descansos se solapan." }
     if (entry.voided) return
     val active = others.filter { it.id != entry.id && !it.voided }
     require(entry.end != null || active.none { it.end == null }) { "Ya hay una entrada sin salida. Ciérrala primero." }
@@ -103,3 +119,12 @@ fun parseSlots(text: String): List<Slot> = text.trim().takeIf { it.isNotEmpty() 
     require(pair.size == 2) { "Usa HH:mm-HH:mm; separa los tramos con comas." }
     Slot(LocalTime.parse(pair[0].trim()).toString(), LocalTime.parse(pair[1].trim()).toString())
 } ?: emptyList()
+
+fun toggleBreak(entry: Entry, now: Long, id: String): Entry {
+    require(entry.end == null && !entry.voided && !entry.confirmed) { "No hay una jornada activa." }
+    val active = entry.activeBreak
+    val changed = if (active == null) entry.copy(breaks = entry.breaks + WorkBreak(id, now, null))
+        else entry.copy(breaks = entry.breaks.map { if (it.id == active.id) it.copy(end = now) else it })
+    validateEntry(changed, emptyList(), now)
+    return changed
+}
