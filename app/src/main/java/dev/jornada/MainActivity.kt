@@ -347,7 +347,7 @@ fun Jornada(store: Store) {
             Button(onClick = onExcel, enabled = !busy, modifier = Modifier.fillMaxWidth().padding(top = 20.dp).heightIn(min = 56.dp)) { Text("Exportar a Excel (.xlsx)") }
         }
         item { HorizontalDivider(); SectionTitle("Copias y seguridad"); Muted("Los datos están solo en este dispositivo. Exporta una copia para conservarlos al cambiar de móvil o desinstalar."); OutlinedButton(onClick = onBackup, enabled = !busy, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) { Text("Guardar copia completa") }; OutlinedButton(onClick = onRestore, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Restaurar una copia") }; TextButton(onClick = onRecovery, modifier = Modifier.fillMaxWidth()) { Text("Copias anteriores a restauraciones") } }
-        item { SectionTitle("Historial de cambios"); Muted("Las correcciones y anulaciones conservan sus valores anteriores y el motivo. Las horas dependen del reloj del dispositivo."); OutlinedButton(onClick = onAudit, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Text("Ver historial de cambios") }; Muted("Jornada 1.1.0", Modifier.padding(top = 16.dp)) }
+        item { SectionTitle("Historial de cambios"); Muted("Las correcciones y anulaciones conservan sus valores anteriores y el motivo. Las horas dependen del reloj del dispositivo."); OutlinedButton(onClick = onAudit, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Text("Ver historial de cambios") }; Muted("Jornada 1.2.0", Modifier.padding(top = 16.dp)) }
     }
 }
 
