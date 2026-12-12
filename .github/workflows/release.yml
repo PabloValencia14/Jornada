@@ -3,19 +3,32 @@ on:
   push:
     tags:
       - 'v*'
+    branches: [main]
+    paths: ['app/build.gradle.kts']
 permissions:
   contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Resolve release version
+        id: version
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)
+          test -n "$version"
+          tag="v$version"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then [[ "$GITHUB_REF_NAME" == "$tag" ]]; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Validate tag and source
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]
@@ -49,7 +62,7 @@ jobs:
           ./gradlew --no-daemon assembleRelease
       - name: Verify release APK
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -euo pipefail
           apk=app/build/outputs/apk/release/app-release.apk
@@ -83,10 +96,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.build.outputs.tag }}
           EXPECTED_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
+            [[ "$GITHUB_REF_NAME" == main ]]
+            if gh release view "$TAG" >/dev/null 2>&1; then echo "Release already exists"; exit 1; fi
+            gh release create "$TAG" dist/* --target "$EXPECTED_SHA" --title "Jornada ${TAG#v}" --generate-notes
+            exit 0
+          fi
           remote_sha=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.sha')
           object_type=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.type')
           while [[ "$object_type" == tag ]]; do

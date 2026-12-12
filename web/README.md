@@ -20,3 +20,5 @@ Node 22 para pruebas: node --test web/model.test.mjs. Generar iconos con python3
 
 ## Interfaz
 Replica web del diseño Material 3 de Android definido en DESIGN.md: Roboto alojada localmente, iconos, barra inferior y rail desde 700 px, listas abiertas, estados y hojas inferiores. Los selectores de fecha/hora y de archivos mantienen el comportamiento del sistema web/iOS. No se modifica la bóveda.
+
+Los partes confirmados se pueden corregir con un motivo obligatorio: al guardar se retira la confirmación y el historial conserva el antes y el después. Se pueden confirmar de nuevo.

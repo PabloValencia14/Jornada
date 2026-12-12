@@ -68,14 +68,14 @@ export function normalize(raw,now=Date.now()){
  return d;
 }
 function change(d,table,key,value,reason){const id=value[key];const i=d[table].findIndex(x=>x[key]===id);const before=i<0?"":JSON.stringify(d[table][i]);if(i<0)d[table].push(value);else d[table][i]=value;d.audit.push({id:uid(),at:Date.now(),entity:table+"/"+id,before,after:JSON.stringify(value),reason});}
-export function saveEntry(d,e,reason){const old=d.entries.find(x=>x.id===e.id);assert(!old?.confirmed,"Parte confirmado: no se puede modificar");assert(text(reason)&&reason.trim(),"Indica el motivo");validateEntry(e,d.entries);change(d,"entries","id",e,reason)}
+export function saveEntry(d,e,reason){assert(text(reason)&&reason.trim(),"Indica el motivo");const corrected={...e,confirmed:false};validateEntry(corrected,d.entries);change(d,"entries","id",corrected,reason)}
 export function punch(d,now=Date.now()){
  const e=active(d);
  if(!e){const entry={id:uid(),start:now,end:null,zone:Intl.DateTimeFormat().resolvedOptions().timeZone,note:"",reason:"",voided:false,confirmed:false,breaks:[]};validateEntry(entry,d.entries,now);change(d,"entries","id",entry,"Entrada registrada");return entry.id}
  assert(!activeBreak(e),"Finaliza el descanso primero");saveEntry(d,{...e,end:now},"Salida registrada");return e.id;
 }
 export function punchBreak(d,now=Date.now(),paid=false){const e=active(d);assert(e,"Ficha la entrada primero");const b=activeBreak(e);const breaks=b?e.breaks.map(x=>x.id===b.id?{...x,end:now}:x):[...e.breaks,{id:uid(),start:now,end:null,paid}];saveEntry(d,{...e,breaks},b?"Fin de descanso":"Inicio de descanso")}
-export function confirmEntry(d,id){const e=d.entries.find(x=>x.id===id);assert(e&&e.end!=null&&!e.voided&&!e.confirmed,"Parte no confirmable");saveEntry(d,{...e,confirmed:true},"Parte confirmado")}
+export function confirmEntry(d,id){const e=d.entries.find(x=>x.id===id);assert(e&&e.end!=null&&!e.voided&&!e.confirmed,"Parte no confirmable");const confirmed={...e,confirmed:true};validateEntry(confirmed,d.entries);change(d,"entries","id",confirmed,"Parte confirmado")}
 export function saveSchedule(d,s){validateSchedule(s);assert(!d.schedules.some(x=>x.id!==s.id&&x.effective===s.effective),"Ya existe un horario con esa vigencia");change(d,"schedules","id",s,"Horario desde "+s.effective)}
 export function saveNote(d,n){assert(dateOK(n.date)&&noteKinds.includes(n.kind)&&text(n.note)&&n.note.trim(),"Describe el caso puntual");change(d,"notes","date",n,"Incidencia: "+n.kind)}
 export function summary(d,date,now=Date.now()){
