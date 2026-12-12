@@ -13,7 +13,7 @@ Aplicación estática e instalable. No usa cuentas, cookies de aplicación, tele
 - No se garantiza persistencia absoluta, copia automática externa, sellado legal ni firma criptográfica de la auditoría.
 
 ## Despliegue
-El workflow .github/workflows/pwa.yml verifica el modelo, la bóveda y la sintaxis, genera iconos y publica únicamente los archivos runtime del directorio dist. En Settings > Pages, elegir GitHub Actions como origen de publicación si no está configurado. No se requieren secretos ni base de datos. URL prevista: https://pablovalencia14.github.io/Jornada/
+El workflow .github/workflows/pwa.yml verifica el modelo, la bóveda, la sintaxis y los flujos de navegador Chromium, genera iconos y publica únicamente los archivos runtime del directorio dist. En Settings > Pages, elegir GitHub Actions como origen de publicación si no está configurado. No se requieren secretos ni base de datos. URL prevista: https://pablovalencia14.github.io/Jornada/
 
 ## Desarrollo
 Node 22 para pruebas: node --test web/model.test.mjs. Generar iconos con python3 web/generate-icons.py. Servir web/ por localhost para probar (HTTPS en producción). Cambiar el identificador de caché en sw.js en cada actualización del runtime.

@@ -21,6 +21,11 @@ jobs:
           node --check web/sw.js
           node --test web/model.test.mjs
           python3 web/generate-icons.py
+      - name: Browser integration and offline checks
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.58.2
+          npx playwright install --with-deps chromium
+          node web/browser.test.mjs
       - name: Stage static runtime only
         run: |
           mkdir -p dist
