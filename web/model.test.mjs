@@ -1,0 +1,11 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {webcrypto} from "node:crypto";
+if(!globalThis.crypto)globalThis.crypto=webcrypto;
+import {empty,punch,punchBreak,active,activeBreak,effective,credited,normalize,summary,localStamp,saveEntry,confirmEntry,saveSchedule} from "./model.mjs";
+import {newVault,unlock,encryptData} from "./vault.mjs";
+const zone="Europe/Madrid", at=t=>localStamp("2026-10-26",t,zone);
+test("pause freezes effective time, paid pause counts, confirm locks",()=>{const d=empty();punch(d,at("08:00"));d.entries[0].zone=zone;punchBreak(d,at("10:00"),true);assert.equal(effective(active(d),at("10:15")),7200000);assert.equal(credited(active(d),at("10:15")),8100000);assert.throws(()=>punch(d,at("10:20")));punchBreak(d,at("10:20"));assert.equal(activeBreak(active(d)),undefined);punch(d,at("15:00"));const e=d.entries[0];assert.equal(summary(d,"2026-10-26").worked,400);confirmEntry(d,e.id);assert.throws(()=>saveEntry(d,{...e,note:"edit"},"correction"));});
+test("legacy copy defaults",()=>{const d=empty();punch(d,at("08:00"));const old=JSON.parse(JSON.stringify(d));old.format="jornada-1";delete old.entries[0].breaks;delete old.entries[0].confirmed;assert.deepEqual(normalize(old).entries[0].breaks,[])});
+test("schedule cross midnight and DST",()=>{assert.throws(()=>localStamp("2026-10-25","02:30",zone));const d=empty();assert.throws(()=>saveSchedule(d,{id:"s",effective:"2026-01-01",name:"General",tolerance:0,days:{1:[{start:"22:00",end:"06:00"}],2:[{start:"05:00",end:"09:00"}]}}))});
+test("encrypted envelope and wrong password/tamper rejection",async()=>{const d=empty();punch(d,at("08:00"));d.entries[0].note="private-secret";const {key,envelope}=await newVault("a long test passphrase",d);assert.ok(!JSON.stringify(envelope).includes("private-secret"));assert.deepEqual((await unlock("a long test passphrase",envelope)).data,d);await assert.rejects(unlock("wrong",envelope));const newer=await encryptData(key,envelope,d);assert.equal(newer.revision,envelope.revision+1);assert.notEqual(newer.data.iv,envelope.data.iv);await assert.rejects(unlock("a long test passphrase",{...newer,revision:99}))});
