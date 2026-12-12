@@ -1,0 +1,58 @@
+name: Jornada PWA
+on:
+  push:
+    branches: [main, feature/jornada-pwa]
+    paths: ['web/**', '.github/workflows/pwa.yml']
+  pull_request:
+    paths: ['web/**', '.github/workflows/pwa.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --check web/app.mjs
+          node --check web/sw.js
+          node --test web/model.test.mjs
+          python3 web/generate-icons.py
+      - name: Browser integration and offline checks
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.58.2
+          npx playwright install --with-deps chromium
+          node web/browser.test.mjs
+      - name: Stage static runtime only
+        run: |
+          mkdir -p dist
+          cp web/index.html web/style.css web/app.mjs web/model.mjs web/vault.mjs web/xlsx.mjs web/sw.js web/manifest.webmanifest web/icon.svg web/icon-*.png dist/
+          touch dist/.nojekyll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jornada-PWA-static
+          path: dist
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: dist
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Deploy static application
+        id: deployment
+        uses: actions/deploy-pages@v4
