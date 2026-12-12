@@ -41,3 +41,30 @@ export async function writeVault(value,expected){
  })}finally{d.close()}
 }
 export async function requestPersistence(){try{return !!(await navigator.storage?.persisted()||await navigator.storage?.persist())}catch{return false}}
+
+export async function enrollPasskey(password,e){
+ if(!navigator.credentials||!globalThis.PublicKeyCredential)throw Error("Passkeys no disponibles");
+ const wrapping=await derive(password,un64(e.salt));let raw,prf;
+ try{
+ raw=await unseal(wrapping,e.wrapped,enc.encode("Jornada key v1"));
+ const salt=random(32);
+ const credential=await navigator.credentials.create({publicKey:{challenge:random(32),rp:{name:"Jornada"},user:{id:random(32),name:"jornada-local",displayName:"Jornada local"},pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],authenticatorSelection:{authenticatorAttachment:"platform",residentKey:"required",userVerification:"required"},attestation:"none",extensions:{prf:{eval:{first:salt}}}}});
+ if(!credential)throw Error("No se creó la passkey");
+ let result=credential.getClientExtensionResults().prf;
+ if(!result?.results?.first){
+ const assertion=await navigator.credentials.get({publicKey:{challenge:random(32),allowCredentials:[{type:"public-key",id:credential.rawId}],userVerification:"required",extensions:{prf:{eval:{first:salt}}}}});
+ result=assertion?.getClientExtensionResults().prf;
+ }
+ if(!result?.results?.first)throw Error("Este dispositivo no ofrece WebAuthn PRF. Usa la frase de acceso.");
+ prf=new Uint8Array(result.results.first);const key=await crypto.subtle.importKey("raw",prf,algo,false,["encrypt","decrypt"]);
+ return {...e,passkey:{id:b64(new Uint8Array(credential.rawId)),salt:b64(salt),wrapped:await seal(key,raw,enc.encode("Jornada PRF v1"))}};
+ }finally{raw?.fill(0);prf?.fill(0)}
+}
+export async function unlockPasskey(e){
+ validateEnvelope(e);const p=e.passkey;if(!p)throw Error("No hay passkey configurada");let raw,prf;
+ try{const c=await navigator.credentials.get({publicKey:{challenge:random(32),allowCredentials:[{type:"public-key",id:un64(p.id)}],userVerification:"required",extensions:{prf:{eval:{first:un64(p.salt)}}}}});
+ const result=c?.getClientExtensionResults().prf?.results?.first;if(!result)throw Error("No se pudo obtener la clave local");
+ prf=new Uint8Array(result);const wrap=await crypto.subtle.importKey("raw",prf,algo,false,["decrypt"]);
+ raw=await unseal(wrap,p.wrapped,enc.encode("Jornada PRF v1"));const key=await crypto.subtle.importKey("raw",raw,algo,false,["encrypt","decrypt"]);return {key,data:await decryptData(key,e)};
+ }finally{raw?.fill(0);prf?.fill(0)}
+}
