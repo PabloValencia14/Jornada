@@ -23,13 +23,15 @@ jobs:
           python3 web/generate-icons.py
       - name: Browser integration and offline checks
         run: |
-          npm install --no-save --ignore-scripts playwright@1.58.2
+          npm install --no-save --ignore-scripts playwright@1.58.2 @fontsource/roboto@5.2.6
+          cp node_modules/@fontsource/roboto/files/roboto-latin-{300,400,500,600,700}-normal.woff2 web/
+          cp node_modules/@fontsource/roboto/LICENSE web/Roboto-LICENSE.txt
           npx playwright install --with-deps chromium
           node web/browser.test.mjs
       - name: Stage static runtime only
         run: |
           mkdir -p dist
-          cp web/index.html web/style.css web/app.mjs web/model.mjs web/vault.mjs web/xlsx.mjs web/sw.js web/manifest.webmanifest web/icon.svg web/icon-*.png dist/
+          cp web/index.html web/style.css web/app.mjs web/model.mjs web/vault.mjs web/xlsx.mjs web/sw.js web/manifest.webmanifest web/icon.svg web/icon-*.png web/roboto-*.woff2 web/Roboto-LICENSE.txt dist/
           touch dist/.nojekyll
       - uses: actions/upload-artifact@v4
         with:

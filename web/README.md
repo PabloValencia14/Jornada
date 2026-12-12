@@ -17,3 +17,6 @@ El workflow .github/workflows/pwa.yml verifica el modelo, la bóveda, la sintaxi
 
 ## Desarrollo
 Node 22 para pruebas: node --test web/model.test.mjs. Generar iconos con python3 web/generate-icons.py. Servir web/ por localhost para probar (HTTPS en producción). Cambiar el identificador de caché en sw.js en cada actualización del runtime.
+
+## Interfaz
+Replica web del diseño Material 3 de Android definido en DESIGN.md: Roboto alojada localmente, iconos, barra inferior y rail desde 700 px, listas abiertas, estados y hojas inferiores. Los selectores de fecha/hora y de archivos mantienen el comportamiento del sistema web/iOS. No se modifica la bóveda.
