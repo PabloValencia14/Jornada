@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Jornada",
   "short_name": "Jornada",
-  "description": "Registro horario privado y sin conexión",
+  "description": "Registro horario",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

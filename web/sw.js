@@ -1,4 +1,4 @@
-const CACHE="jornada-pwa-shell-v2";
+const CACHE="jornada-pwa-shell-v3";
 const ASSETS=["./","./index.html","./style.css","./app.mjs","./model.mjs","./vault.mjs","./xlsx.mjs","./manifest.webmanifest","./icon.svg","./icon-192.png","./icon-512.png"];
 self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(x=>new Request(new URL(x,self.registration.scope),{cache:"reload"}))))));
 self.addEventListener("activate",e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith("jornada-pwa-shell-")&&k!==CACHE)await caches.delete(k);await self.clients.claim()})()));

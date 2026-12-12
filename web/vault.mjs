@@ -11,7 +11,7 @@ export async function derive(password,salt){
 async function seal(key,bytes,context=aad){const iv=random(12);return {iv:b64(iv),ciphertext:b64(new Uint8Array(await crypto.subtle.encrypt({name:algo,iv,additionalData:context},key,bytes)))}}
 async function unseal(key,box,context=aad){return new Uint8Array(await crypto.subtle.decrypt({name:algo,iv:un64(box.iv),additionalData:context},key,un64(box.ciphertext)))}
 export async function newVault(password,data){
- if(password.length<12)throw Error("Usa una frase de al menos 12 caracteres");
+ if(password.length<12)throw Error("La contraseña debe tener al menos 12 caracteres");
  const salt=random(16),raw=random(32);
  try{const wrapping=await derive(password,salt),key=await crypto.subtle.importKey("raw",raw,algo,false,["encrypt","decrypt"]);
  const envelope={format:"jornada-vault-1",kdf:"PBKDF2-SHA256",iterations,salt:b64(salt),wrapped:await seal(wrapping,raw,enc.encode("Jornada key v1")),revision:0};
@@ -55,7 +55,7 @@ export async function enrollPasskey(password,e){
  const assertion=await navigator.credentials.get({publicKey:{challenge:random(32),allowCredentials:[{type:"public-key",id:credential.rawId}],userVerification:"required",extensions:{prf:{eval:{first:salt}}}}});
  result=assertion?.getClientExtensionResults().prf;
  }
- if(!result?.results?.first)throw Error("Este dispositivo no ofrece WebAuthn PRF. Usa la frase de acceso.");
+ if(!result?.results?.first)throw Error("Este dispositivo no ofrece WebAuthn PRF. Usa la contraseña.");
  prf=new Uint8Array(result.results.first);const key=await crypto.subtle.importKey("raw",prf,algo,false,["encrypt","decrypt"]);
  return {...e,passkey:{id:b64(new Uint8Array(credential.rawId)),salt:b64(salt),wrapped:await seal(key,raw,enc.encode("Jornada PRF v1"))}};
  }finally{raw?.fill(0);prf?.fill(0)}
