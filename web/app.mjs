@@ -56,4 +56,17 @@ lockButton.onclick=()=>{if(!busy)locked()};
 for(const event of ["pointerdown","keydown"])document.addEventListener(event,()=>lastUse=Date.now(),{passive:true});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&key&&!authenticating)locked()});
 setInterval(()=>{if(key&&Date.now()-lastUse>180000)locked();tick()},1000);
-(async()=>{try{if(!isSecureContext||!crypto.subtle||!indexedDB)throw Error("Se requiere HTTPS y almacenamiento local compatible");envelope=await V.readVault();auth();if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").then(()=>navigator.serviceWorker.ready).catch(()=>toast("No se pudo preparar el modo offline. No cierres la app hasta comprobarlo."));}catch(e){root.textContent="No se pudo abrir Jornada: "+e.message}})();
+(async()=>{try{if(!isSecureContext||!crypto.subtle||!indexedDB)throw Error("Se requiere HTTPS y almacenamiento local compatible");envelope=await V.readVault();auth();if("serviceWorker" in navigator){
+ const hadController=!!navigator.serviceWorker.controller;
+ let reloading=false;
+ navigator.serviceWorker.addEventListener("controllerchange",()=>{
+  if(!hadController||reloading)return;
+  if(!key&&!busy&&!$("#password")?.value){reloading=true;location.reload()}
+  else {$("#update").hidden=false;toast("Actualización disponible. Guarda los cambios antes de actualizar.")}
+ });
+ $("#update").onclick=()=>{if(busy)return;if(editing&&!window.confirm("Se cerrará la edición sin guardar. ¿Actualizar?"))return;location.reload()};
+ navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>{
+  const update=()=>{if(navigator.onLine)reg.update().catch(()=>{})};
+  update();document.addEventListener("visibilitychange",()=>{if(!document.hidden)update()});window.addEventListener("online",update);
+ }).catch(()=>toast("No se pudo preparar el modo offline. No cierres la app hasta comprobarlo."));
+}}catch(e){root.textContent="No se pudo abrir Jornada: "+e.message}})();
